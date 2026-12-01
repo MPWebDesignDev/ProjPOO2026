@@ -13,15 +13,14 @@ public class GameEngine implements Observer {
 
     private static GameEngine INSTANCE = new GameEngine();
     private static final String ROOMS_DIRECTORY = "rooms";
+    private int level = 0;
 
     private Room currentRoom;
     private int lastTickProcessed = 0;
     private File currentRoomFile;
 
     private GameEngine() {
-        loadRoomFile(new File(ROOMS_DIRECTORY + "/room0.txt"));
-        updateGUI();
-        updateGUI();
+        loadRoomFile();
     }
 
 	public static GameEngine getInstance() {
@@ -59,13 +58,17 @@ public class GameEngine implements Observer {
 
     private void processTick() {
         lastTickProcessed++;
+        if (currentRoom != null) {
+            currentRoom.tickTreater();
+            updateGUI();
+        }
     }
-
     public void updateGUI() {
         if (currentRoom != null) {
             ImageGUI.getInstance().clearImages();
 
             ImageGUI.getInstance().addImages(currentRoom.getObjects());
+            String levelName = (currentRoomFile != null) ? currentRoomFile.getName() : ("room" + level + ".txt");
             ImageGUI.getInstance().setStatusMessage("Level: " + currentRoomFile.getName() + " | Moves: " + getPlayer().getMovesNum() + " | Restart: R | Bomb Timer: " + lastTickProcessed);
         }
     }
@@ -75,17 +78,24 @@ public class GameEngine implements Observer {
         return currentRoom.getPlayer();
     }
 
-    public void loadRoomFile(File file) {
-        currentRoomFile = file;
+    public void loadRoomFile() {
+        currentRoomFile = new File(ROOMS_DIRECTORY + "/room" + level + ".txt");
         currentRoom = Room.readRoom(currentRoomFile);
         updateGUI();
     }
 
-    public void restartLevel() {
-        if (currentRoom != null) {
-            currentRoom = Room.readRoom(currentRoomFile);
+
+    public void nextLevel() {
+        level++;
+        File nextFile = new File(ROOMS_DIRECTORY + "/room" + level + ".txt");
+        if (nextFile.exists()) {
+            currentRoom = Room.readRoom(nextFile);
             updateGUI();
         }
+    }
+
+    public void restartLevel() {
+        loadRoomFile();
     }
 
 

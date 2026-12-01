@@ -1,5 +1,6 @@
 package pt.iscte.poo.game;
 
+import java.awt.*;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.util.ArrayList;
@@ -65,10 +66,14 @@ public class Room {
             return;
         }
 
+        if(target instanceof Flag || target instanceof Box && rule == BoxRules.WIN){ //Allows game progression to next level
+            GameEngine.getInstance().nextLevel();
+            return;
+        }
+
         if (target instanceof Pushable) {
             Pushable pushable = (Pushable) target;
             if (!pushable.canMove(rule)) {
-
                 if (target instanceof WordObject) {
                     return;
                 }
@@ -78,10 +83,89 @@ public class Room {
                     return;
                 }
                 pushable.move(d);
+                if (target instanceof Bomb) {
+                    ((Bomb) target).igniteBomb();
+                }
+            }
+        }
+        player.move(d);
+        if (objectAt(player.getPosition()) instanceof Flag) {
+            GameEngine.getInstance().nextLevel();
+        }
+        else if(objectAt(player.getPosition()) instanceof Bomb){
+            objects.remove(player);
+            player = null;
+        }
+        ghostMove(d);
+    }
+
+    public void ghostMove(Direction playerDirection){
+        if(playerDirection == null){
+            return;
+        }
+
+        Direction ghostDirection = playerDirection.opposite();
+        BoxRules rule = BoxRules.fromRoom(objects);
+
+        List<Ghost> ghosts =new ArrayList<>();
+        for(ImageTile obj : objects){
+            if(obj instanceof Ghost){
+                ghosts.add((Ghost) obj);
             }
         }
 
-        player.move(d);
+        for(Ghost ghost : ghosts){
+            if(!objects.contains(ghost)){
+                continue;
+            }
+
+            Point2D nextPos = ghost.getPosition().plus(ghostDirection.asVector());
+            if(!inBounds(nextPos)){
+                continue;
+            }
+
+            ImageTile target = objectAt(nextPos);
+
+            if(target instanceof Box && rule ==BoxRules.STOP){
+                continue;
+            }
+
+            if(target instanceof Pushable){
+                Pushable pushable = (Pushable) target;
+                if(!pushable.canMove(rule)){
+                    continue;
+                }
+                Point2D beyondPos = nextPos.plus(ghostDirection.asVector());
+                if(!nextIsEmptyGhost(beyondPos, rule)){
+                    continue;
+                }
+                player.move(ghostDirection);
+                rockMelter(beyondPos);
+            }
+            ghost.turn(ghostDirection);
+            ghost.move(ghostDirection);
+
+        if(objectAt(ghost.getPosition()) instanceof Hole){
+            objects.remove(ghost);
+            continue;
+        }
+        if(player != null && (ghost.getPosition().equals(player.getPosition()) || objectAt(ghost.getPosition()) instanceof Flag)){
+            objects.remove(player);
+            player = null;
+        }
+        }
+
+    }
+
+    private boolean nextIsEmptyGhost(Point2D pos, BoxRules rule) {
+        if (!inBounds(pos)) return false;
+        for (ImageTile obj : objects) {
+            if (!obj.getPosition().equals(pos)) continue;
+            if (obj instanceof Dirt || obj instanceof Grass || obj instanceof Ghost) continue;
+            if (obj instanceof Wall || obj instanceof Pushable) return false;
+            if (obj instanceof Box && (rule == BoxRules.STOP || rule == BoxRules.MOVE)) return false;
+        }
+        return true;
     }
 
     public boolean nextIsEmpty(Point2D position, BoxRules rule) {
@@ -109,7 +193,7 @@ public class Room {
         if (pos == null) {
             return false;
         }
-        return pos.getX() >= 0 || pos.getX() < cols || pos.getY() >= 0 || pos.getY() < rows;
+        return pos.getX() >= 0 && pos.getX() < cols && pos.getY() >= 0 && pos.getY() < rows;
     }
 
     private ImageTile objectAt(Point2D pos) {
@@ -241,6 +325,14 @@ public class Room {
                             Flag flag = new Flag(objName, positon);
                             r.addObject(flag);
                             break;
+                        case "ghost":
+                            Ghost ghost = new Ghost(objName, positon);
+                            r.addObject(ghost);
+                            break;
+                        case "acid":
+                            Acid acid = new Acid(objName, positon);
+                            r.addObject(acid);
+                            break;
                         case "wordBox":
                             WordBox wordBox = new WordBox(objName,positon);
                             r.addObject(wordBox);
@@ -280,6 +372,87 @@ public class Room {
 
         return r;
     }
+
+    public void tickTreater(){ // Function that goes over all of the bombs on the map and takes care of acting out the explode function
+        List<Bomb> bombsToTreat = new ArrayList<>();
+        for(ImageTile obj : objects){
+            if(obj instanceof Bomb){
+                bombsToTreat.add((Bomb) obj);
+            }
+        }
+
+        for(Bomb b : bombsToTreat){
+            if(objects.contains(b) && b.tickExplode()){
+                explodeBomb(b);
+            }
+        }
+    }
+
+    public void explodeBomb(Bomb bomb){
+        Point2D bombPos = bomb.getPosition();
+        List<ImageTile> toExplode = new ArrayList<>();
+        List<CrackedWall> wallChanger = new ArrayList<>();
+
+        toExplode.add(bomb);
+
+        for(int i = -1; i <= 1; i++){
+            for(int j = -1; j <= 1 ; j++){
+                if(i == 0 && j == 0){ //Creates a 3x3 grid where it ignores the current position of the bomb
+                    continue;
+                }
+
+                Point2D adjacent = new Point2D(bombPos.getX() + i , bombPos.getY() + j);
+                if(!inBounds(adjacent)){
+                    continue;
+                }
+
+                for(ImageTile obj : objects){
+                    if(obj instanceof Dirt){
+                        continue;
+                    } if (obj instanceof Wall) {
+                        toExplode.add((obj));
+                        wallChanger.add(new CrackedWall("Cracked Wall" , adjacent));
+                    }
+                    else if( obj == player){
+                        toExplode.add(obj);
+                        player = null;
+                    }
+                    else {
+                        toExplode.add(obj);
+                    }
+                }
+            }
+        }
+        objects.removeAll(toExplode);
+        objects.addAll(wallChanger);
+    }
+
+
+    private void rockMelter(Point2D pos){
+        boolean hasAcid = false;
+        boolean hasRock = false;
+
+        for(ImageTile obj : objects){
+            if(obj instanceof Acid){
+                hasAcid = true;
+            }
+            if(obj instanceof Rock){
+                hasRock = true;
+            }
+        }
+
+        if (hasAcid && hasRock){
+            List<ImageTile> rockRemover = new ArrayList<>();
+            for(ImageTile obj : objects){
+                if(obj.getPosition().equals(pos) && obj instanceof Rock){
+                    rockRemover.add(obj);
+                }
+            }
+            objects.removeAll(rockRemover);
+        }
+    }
+
+
 
     public Baba getPlayer() {
         return player;

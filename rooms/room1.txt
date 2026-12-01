@@ -19,7 +19,6 @@ XXXXXXXXXXXXXXXXXXXXXXX
 
 baba,2,2,r
 rock,10,8
-rock,9,10
 rock,5,4
 bomb,8,10
 box,15,11
