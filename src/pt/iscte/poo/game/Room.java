@@ -72,31 +72,101 @@ public class Room {
         }
 
         if (target instanceof Pushable) {
-            Pushable pushable = (Pushable) target;
-            if (!pushable.canMove(rule)) {
-                if (target instanceof WordObject) {
-                    return;
-                }
-            } else {
-                Point2D beyondPos = newPosition.plus(d.asVector());
-                if (!nextIsEmpty(beyondPos, rule)) {
-                    return;
-                }
-                pushable.move(d);
-                if (target instanceof Bomb) {
-                    ((Bomb) target).igniteBomb();
-                }
+            if (!push(newPosition, d, rule)) {
+                return;
+            }
+            if (target instanceof Bomb) {
+                ((Bomb) target).igniteBomb();
             }
         }
         player.move(d);
-        if (objectAt(player.getPosition()) instanceof Flag) {
+
+        Point2D pos = player.getPosition();
+        if (hasHoleAt(pos) && !hasBoxAt(pos)) {
+            GameEngine.getInstance().restartLevel();
+            return;
+        }
+
+        removeObjectsInHoles();
+
+        if (objectAt(pos) instanceof Flag) {
             GameEngine.getInstance().nextLevel();
+            return;
         }
-        else if(objectAt(player.getPosition()) instanceof Bomb){
-            objects.remove(player);
-            player = null;
+        if (objectAt(pos) instanceof Bomb || objectAt(pos) instanceof Acid) {
+            GameEngine.getInstance().restartLevel();
+            return;
         }
+
         ghostMove(d);
+    }
+
+    private boolean hasRockAt(Point2D pos) {
+        for (ImageTile obj : objects) {
+            if (obj instanceof Rock && obj.getPosition().equals(pos)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasHoleAt(Point2D pos){
+        for (ImageTile obj : objects) {
+            if (obj instanceof Hole && obj.getPosition().equals(pos)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    private boolean hasBoxAt(Point2D pos) {
+        for (ImageTile obj : objects) {
+            if (obj instanceof Box && obj.getPosition().equals(pos)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean push(Point2D start, Direction d, BoxRules rule) {
+        List<Pushable> list = new ArrayList<>();
+        Point2D pos = start;
+
+        while (inBounds(pos)) {
+            ImageTile obj = objectAt(pos);
+            if (obj instanceof Wall || (obj instanceof Box && rule == BoxRules.STOP)) {
+                return false;
+            }
+            if (!(obj instanceof Pushable)) {
+                break;
+            }
+            Pushable p = (Pushable) obj;
+            if (!p.canMove(rule)) {
+                return false;
+            }
+            list.add(p);
+            pos = pos.plus(d.asVector());
+        }
+
+        if (list.isEmpty()) {
+            return false;
+        }
+
+        Pushable last = list.get(list.size() - 1);
+        boolean acidOnRock = (last instanceof Acid) && hasRockAt(pos);
+        if (!acidOnRock && !nextIsEmpty(pos, rule)) {
+            return false;
+        }
+
+        for (int i = list.size() - 1; i >= 0; i--) {
+            Pushable p = list.get(i);
+            if (p.move(d) && p instanceof ImageTile) {
+                Point2D currentPos = ((ImageTile) p).getPosition();
+                rockMelter(currentPos);
+                removeObjectsInHoles();
+            }
+        }
+
+        return true;
     }
 
     public void ghostMove(Direction playerDirection){
@@ -131,28 +201,23 @@ public class Room {
             }
 
             if(target instanceof Pushable){
-                Pushable pushable = (Pushable) target;
-                if(!pushable.canMove(rule)){
+                if (!push(nextPos, ghostDirection, rule)) {
                     continue;
                 }
-                Point2D beyondPos = nextPos.plus(ghostDirection.asVector());
-                if(!nextIsEmptyGhost(beyondPos, rule)){
-                    continue;
-                }
-                player.move(ghostDirection);
-                rockMelter(beyondPos);
             }
             ghost.turn(ghostDirection);
             ghost.move(ghostDirection);
+            rockMelter(ghost.getPosition());
+            removeObjectsInHoles();
 
-        if(objectAt(ghost.getPosition()) instanceof Hole){
-            objects.remove(ghost);
-            continue;
-        }
-        if(player != null && (ghost.getPosition().equals(player.getPosition()) || objectAt(ghost.getPosition()) instanceof Flag)){
-            objects.remove(player);
-            player = null;
-        }
+
+            if(objectAt(ghost.getPosition()) instanceof Hole){
+                objects.remove(ghost);
+                continue;
+            }
+            if(player != null && (ghost.getPosition().equals(player.getPosition()) || objectAt(ghost.getPosition()) instanceof Flag)){
+                GameEngine.getInstance().restartLevel();
+            }
         }
 
     }
@@ -189,11 +254,26 @@ public class Room {
         return true;
     }
 
+    private void removeObjectsInHoles() {
+        List<ImageTile> toRemove = new ArrayList<>();
+
+        for (ImageTile obj : objects) {
+            if (obj instanceof Dirt || obj instanceof Grass || obj instanceof Hole || obj instanceof Box || obj == player) {
+                continue;
+            }
+            if (hasHoleAt(obj.getPosition())) {
+                toRemove.add(obj);
+            }
+        }
+
+        objects.removeAll(toRemove);
+    }
+
     private boolean inBounds(Point2D pos) {
         if (pos == null) {
             return false;
         }
-        return pos.getX() >= 0 && pos.getX() < cols && pos.getY() >= 0 && pos.getY() < rows;
+        return pos.getX() >= 0 || pos.getX() < cols || pos.getY() >= 0 || pos.getY() < rows;
     }
 
     private ImageTile objectAt(Point2D pos) {
@@ -302,7 +382,7 @@ public class Room {
                     int yPosition = Integer.parseInt(spacer[2]);
                     Point2D positon = new Point2D(xPosition,yPosition); //Tells the engine what exact location the object should be in on the map
 
-                   //Start 7: objName checker to see what Java Class should be initialized and placed
+                    //Start 7: objName checker to see what Java Class should be initialized and placed
                     switch (objName){
                         case "baba":
                             Baba baba = new Baba(positon);
@@ -355,17 +435,17 @@ public class Room {
                             break;
 
                         default:
-                           throw new IllegalArgumentException(""); // If the object name doesn't match any known case it does nothing
+                            throw new IllegalArgumentException(""); // If the object name doesn't match any known case it does nothing
                     }
                     //End 7: objName chacker to see what Java Class should be initialized and placed
                 }
 
             }
-        //End 6: Line Reader that based on the "Objetos de Nível" will determine what exact location the object should be in on the map
+            //End 6: Line Reader that based on the "Objetos de Nível" will determine what exact location the object should be in on the map
         }
 
         catch (FileNotFoundException e) {
-           e.printStackTrace();
+            e.printStackTrace();
         }
 
 
@@ -402,22 +482,24 @@ public class Room {
                 }
 
                 Point2D adjacent = new Point2D(bombPos.getX() + i , bombPos.getY() + j);
-                if(!inBounds(adjacent)){
+                if (!inBounds(adjacent)) {
                     continue;
                 }
 
-                for(ImageTile obj : objects){
-                    if(obj instanceof Dirt){
+                for (ImageTile obj : objects) {
+                    if (!obj.getPosition().equals(adjacent)) {
                         continue;
-                    } if (obj instanceof Wall) {
-                        toExplode.add((obj));
-                        wallChanger.add(new CrackedWall("Cracked Wall" , adjacent));
                     }
-                    else if( obj == player){
+                    if (obj instanceof Dirt) {
+                        continue;
+                    }
+                    if (obj == player) {
+                        GameEngine.getInstance().restartLevel();
+                    }
+                    if (obj instanceof Wall) {
                         toExplode.add(obj);
-                        player = null;
-                    }
-                    else {
+                        wallChanger.add(new CrackedWall("Cracked Wall", adjacent));
+                    } else {
                         toExplode.add(obj);
                     }
                 }
