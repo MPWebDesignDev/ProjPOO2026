@@ -4,15 +4,10 @@ import java.awt.event.KeyEvent;
 import java.io.File;
 
 import objects.Baba;
-import objects.Box;
-import objects.GeneralObject;
-import objects.Wall;
 import pt.iscte.poo.gui.ImageGUI;
-import pt.iscte.poo.gui.ImageTile;
 import pt.iscte.poo.observer.Observed;
 import pt.iscte.poo.observer.Observer;
 import pt.iscte.poo.utils.Direction;
-import pt.iscte.poo.utils.Point2D;
 
 public class GameEngine implements Observer {
 
@@ -21,10 +16,11 @@ public class GameEngine implements Observer {
 
     private Room currentRoom;
     private int lastTickProcessed = 0;
-
+    private File currentRoomFile;
 
     private GameEngine() {
-        currentRoom = Room.readRoom(new File(ROOMS_DIRECTORY + "/room0.txt"));
+        loadRoomFile(new File(ROOMS_DIRECTORY + "/room0.txt"));
+        updateGUI();
         updateGUI();
     }
 
@@ -70,7 +66,7 @@ public class GameEngine implements Observer {
             ImageGUI.getInstance().clearImages();
 
             ImageGUI.getInstance().addImages(currentRoom.getObjects());
-
+            ImageGUI.getInstance().setStatusMessage("Level: " + currentRoomFile.getName() + " | Moves: " + getPlayer().getMovesNum() + " | Restart: R | Bomb Timer: " + lastTickProcessed);
         }
     }
 
@@ -79,17 +75,17 @@ public class GameEngine implements Observer {
         return currentRoom.getPlayer();
     }
 
+    public void loadRoomFile(File file) {
+        currentRoomFile = file;
+        currentRoom = Room.readRoom(currentRoomFile);
+        updateGUI();
+    }
+
     public void restartLevel() {
         if (currentRoom != null) {
-            currentRoom = Room.readRoom(new File(ROOMS_DIRECTORY + "/room1.txt"));
+            currentRoom = Room.readRoom(currentRoomFile);
             updateGUI();
-        } else if (currentRoom != null) {
-            currentRoom = Room.readRoom(new File(ROOMS_DIRECTORY + "/room1.txt"));
-            updateGUI();
-            ImageGUI.getInstance().update();
         }
-
-
     }
 
 

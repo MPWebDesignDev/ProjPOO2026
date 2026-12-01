@@ -10,6 +10,11 @@ public class Acid extends MovableObject{
     }
 
     @Override
+    public String getName() {
+        return "acid";
+    }
+
+    @Override
     public boolean canMove(BoxRules rules) {
         return true;
     }

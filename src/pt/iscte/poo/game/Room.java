@@ -188,6 +188,12 @@ public class Room {
                         case 'p':
                             r.addObject(new Peach("Peach", position));
                             break;
+                        case 'G':
+                            r.addObject(new Ghost("Ghost", position));
+                            break;
+                        case 'A':
+                            r.addObject(new Acid("Acid", position));
+                            break;
                         default:
                             throw new IllegalStateException("Unexpected value: " + c);
                     }
