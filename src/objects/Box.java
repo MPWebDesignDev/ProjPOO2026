@@ -2,7 +2,7 @@ package objects;
 
 import pt.iscte.poo.utils.Point2D;
 
-public class Box extends MovableObject implements Pushable{
+public class Box extends MovableObject{
 
     public Box(String name, Point2D position) {
         super(name, position);

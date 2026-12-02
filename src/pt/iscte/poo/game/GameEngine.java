@@ -19,6 +19,54 @@ public class GameEngine implements Observer {
     private int lastTickProcessed = 0;
     private File currentRoomFile;
 
+    private static final int FINAL_LEVEL = 2; //Needs to be changed dependent on number of levels
+    private int totalTicks = 0;
+    private int totalMoves = 0;
+    private boolean finished = false;
+
+    //Start: Level Processor
+    public void nextLevel() {
+        if (finished){
+            return;
+        }
+
+        if(getPlayer() != null){
+            totalMoves += getPlayer().getMovesNum();
+        }
+        int currentTotalTicks = ImageGUI.getInstance().getTicks();
+
+        if(currentTotalTicks > lastTickProcessed){
+            totalTicks += currentTotalTicks - lastTickProcessed;
+            lastTickProcessed = currentTotalTicks;
+        }
+        if(level >= FINAL_LEVEL){
+            finished = true;
+            int totalTicks = lastTickProcessed;
+            String name = ImageGUI.getInstance().askUser( "Name: ");
+
+            Room.recordAndShowHSTable(name, totalTicks, totalMoves);
+            return;
+        }
+
+        level++;
+        loadRoomFile();
+        File nextFile = new File(ROOMS_DIRECTORY + "/room" + level + ".txt");
+        if (nextFile.exists()) {
+            currentRoom = Room.readRoom(nextFile); //Updates current room to next level
+            updateGUI();
+        }
+    }
+    public void loadRoomFile() {
+        currentRoomFile = new File(ROOMS_DIRECTORY + "/room" + level + ".txt"); //Gets file
+        currentRoom = Room.readRoom(currentRoomFile); //Makes current room be "the current room"
+        updateGUI();
+    }
+    public void restartLevel() {
+        loadRoomFile();
+    }
+    //End: Level Processor
+
+
     private GameEngine() {
         loadRoomFile();
     }
@@ -69,7 +117,7 @@ public class GameEngine implements Observer {
 
             ImageGUI.getInstance().addImages(currentRoom.getObjects());
             String levelName = (currentRoomFile != null) ? currentRoomFile.getName() : ("room" + level + ".txt");
-            ImageGUI.getInstance().setStatusMessage("Level: " + currentRoomFile.getName() + " | Moves: " + getPlayer().getMovesNum() + " | Restart: R | Bomb Timer: " + lastTickProcessed);
+            ImageGUI.getInstance().setStatusMessage("Level: " + currentRoomFile.getName() + " | Moves: " + getPlayer().getMovesNum() + " | Restart: R | Total Time: " + lastTickProcessed);
         }
     }
 
@@ -77,26 +125,6 @@ public class GameEngine implements Observer {
     public Baba getPlayer() {
         return currentRoom.getPlayer();
     }
-
-
-    //Start: Level Processor
-    public void nextLevel() {
-        level++;
-        File nextFile = new File(ROOMS_DIRECTORY + "/room" + level + ".txt");
-        if (nextFile.exists()) {
-            currentRoom = Room.readRoom(nextFile); //Updates current room to next level
-            updateGUI();
-        }
-    }
-    public void loadRoomFile() {
-        currentRoomFile = new File(ROOMS_DIRECTORY + "/room" + level + ".txt"); //Gets file
-        currentRoom = Room.readRoom(currentRoomFile); //Makes current room be "the current room"
-        updateGUI();
-    }
-    public void restartLevel() {
-        loadRoomFile();
-    }
-    //End: Level Processor
 
 
 }

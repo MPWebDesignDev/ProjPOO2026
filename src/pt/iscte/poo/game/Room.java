@@ -3,20 +3,20 @@ package pt.iscte.poo.game;
 import java.awt.*;
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.PrintWriter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Scanner;
-import objects.WordObject;
 import objects.*;
 import objects.Box;
+import pt.iscte.poo.gui.ImageGUI;
 import pt.iscte.poo.gui.ImageTile;
 import pt.iscte.poo.utils.Direction;
 import pt.iscte.poo.utils.Point2D;
 
 import javax.swing.*;
 
-import static java.nio.file.Files.move;
 
 public class Room {
 
@@ -34,7 +34,7 @@ public class Room {
         if (pos == null) {
             return false;
         }
-        return pos.getX() >= 0 && pos.getX() < cols || pos.getY() >= 0 && pos.getY() < rows;
+        return pos.getX() >= 0 || pos.getX() < cols || pos.getY() >= 0 || pos.getY() < rows;
     }
 
     private void setName(String name) {
@@ -67,7 +67,7 @@ public class Room {
         return null;
     }
     public void playerMove(Direction d) {
-        if (player == null || d == null) {
+        if (player == null || d == null || !inBounds(player.getPosition())) {
             return;
         }
 
@@ -86,14 +86,18 @@ public class Room {
             return;
         }
 
-        if(target instanceof Flag || target instanceof Box && rule == BoxRules.WIN){ //Allows game progression to next level
+        if(target instanceof Flag || (hasBoxAt(newPosition) && rule == BoxRules.WIN)){ //Allows game progression to next level
             GameEngine.getInstance().nextLevel();
+            ImageGUI.getInstance().showMessage("YOU PASSED THIS LEVEL", "you passd this level");
             return;
         }
 
+
         if (target instanceof Pushable) {
             if (!push(newPosition, d, rule)) {
-                return;
+                if (target instanceof WordObject) {
+                    return;
+                }
             }
             if (target instanceof Bomb) {
                 ((Bomb) target).igniteBomb();
@@ -104,6 +108,7 @@ public class Room {
         Point2D pos = player.getPosition();
         if (hasHoleAt(pos) && !hasBoxAt(pos)) {
             GameEngine.getInstance().restartLevel();
+            ImageGUI.getInstance().showMessage("YOU DIED", "Baba fell in a hole");
             return;
         }
 
@@ -186,14 +191,17 @@ public class Room {
         }
 
         for (ImageTile obj : objects) {
-            if (obj.getPosition().equals(position)) {
+            if (position.equals(obj.getPosition())) {
                 if (obj instanceof Dirt || obj instanceof Grass) {
                     continue;
                 }
-                if (obj instanceof Wall || obj instanceof Pushable) {
+                if (obj instanceof Wall) {
                     return false;
                 }
-                if (obj instanceof Box && (rule == BoxRules.STOP || rule == BoxRules.MOVE)) {
+                if (obj instanceof Box && rule == BoxRules.STOP) { //Only blocks if rule is stop
+                    return false;
+                }
+                if (obj instanceof Pushable && !(obj instanceof Box)) {
                     return false;
                 }
             }
@@ -315,7 +323,7 @@ public class Room {
 
         objects.removeAll(toRemove); //Removes all objects in array
     }
-
+    //End: Hole Processing
 
     //Start: Bomb treater
     public void tickTreater(){ // Function that goes over all of the bombs on the map and takes care of acting out the explode function
@@ -538,6 +546,59 @@ public class Room {
 
         return r;
     }
+
+
+    public static void recordAndShowHSTable(String name, double seconds, int moves){
+        File file = new File("Highscores.txt"); //Creates new HS file
+        List<HighScore> listGen = new ArrayList<>();
+
+        //Start: if highscore.txt exists it'll convert each existing line into a HighScore
+
+        if(file.exists()){
+            try (Scanner scanner = new Scanner(file)){
+                while(scanner.hasNextLine()){
+                    HighScore hs = HighScore.fromLine(scanner.nextLine());
+                    if(hs != null){
+                        listGen.add(hs);
+                    }
+                }
+            } catch (FileNotFoundException e) {
+                throw new RuntimeException(e);
+            }
+        }
+        //End: if highscore.txt exists it'll convert each existing line into a HighScore
+
+        //Start: Adding players highest score from best to worst only keeping the top 10
+        listGen.add(new HighScore(name, seconds, moves));
+        Collections.sort(listGen);
+        while (listGen.size() > 10){
+            listGen.remove(listGen.size() - 1);
+        }
+        //End: Adding players highest score from best to worst only keeping the top 10
+
+        // Start: Overwriting highscores.txt with the updated Top 10 list
+        try(PrintWriter printWriter = new PrintWriter(file)) {
+            for(HighScore hs : listGen){
+                printWriter.println(hs.toString());
+            }
+
+        }
+        catch (FileNotFoundException e) {
+            throw new RuntimeException(e);
+        }
+
+        //Start: Creating message to show up after the game is finished!
+        String text = "TOP 10 HIGHSCORES\n";
+        for (int i = 0; i < listGen.size(); i++) {
+            HighScore hs = listGen.get(i);
+            text = text + (i + 1) + ". " + hs.name + " | " + String.format("%.2fs", hs.seconds) + " | " + hs.moves + " moves\n";
+        }
+        ImageGUI.getInstance().showMessage("Highscores", text);
+        ImageGUI.getInstance().dispose();
+        System.exit(0);
+        //End: Creating message to show up after the game is finished!
+    }
+
 
     public Baba getPlayer() {
         return player;
