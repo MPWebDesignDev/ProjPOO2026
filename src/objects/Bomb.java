@@ -5,7 +5,7 @@ import pt.iscte.poo.utils.Point2D;
 
 public class Bomb extends MovableObject{
 
-    private int ticksToDetonate = 10;
+    private int ticksToDetonate;
     private boolean exploded = false;
     private boolean fuseLit = false;
 
@@ -13,49 +13,31 @@ public class Bomb extends MovableObject{
         super(name, point2D);
     }
 
-    @Override
-    public boolean canMove(BoxRules rules) {
-        return !exploded;
-    }
-
+    //Start: Bomb processor
     public boolean tickExplode(){//Allows for ticks to be counted down as the timer goes on, exploding after 10 ticks
         if(!fuseLit || exploded){
             return false;
         }
+
         ticksToDetonate--;
-        if(ticksToDetonate <= 0){
+        if(ticksToDetonate == 0){
             exploded = true;
             return true;
         }
         return false;
     }
-
-    public boolean isExploded(){
-        return exploded;
-    }
-
-    public boolean isFuseLit(){
-        return fuseLit;
-    }
-
-    public  int getTicksToDetonate(){
-        return ticksToDetonate;
-    }
-
-    public void igniteBomb() { //Called upon when user directly touches the bomb!
+    public void igniteBomb() { //Called upon when user directly touches the bomb! (PlayerMove)
         if (!fuseLit && !exploded) {
             fuseLit = true;
             ticksToDetonate = 10;
         }
     }
+    //End: Bomb processor
 
-    public boolean pushIndirectly(Direction d) { //Allows user to push the bomb without lighting it
-        if (exploded) {
-            return false;
-        }
-        return super.move(d);
+    @Override
+    public boolean canMove(BoxRules rules) {
+        return !exploded;
     }
-
 
     @Override
     public String getName() {

@@ -30,6 +30,13 @@ public class Room {
         objects = new ArrayList<>();
     }
 
+    private boolean inBounds(Point2D pos) {
+        if (pos == null) {
+            return false;
+        }
+        return pos.getX() >= 0 && pos.getX() < cols || pos.getY() >= 0 && pos.getY() < rows;
+    }
+
     private void setName(String name) {
         roomName = name;
     }
@@ -46,6 +53,19 @@ public class Room {
         return objects;
     }
 
+    //Start: Movement of Player and determining what is around
+    private ImageTile objectAt(Point2D pos) { //Auxiliar function (playerMove & more) for movements to see what is where when baba or ghost move tile
+        for (ImageTile obj : objects) {
+            if (!obj.getPosition().equals(pos)) {
+                continue;
+            }
+            if (obj instanceof Dirt || obj instanceof Grass) {
+                continue;
+            }
+            return obj;
+        }
+        return null;
+    }
     public void playerMove(Direction d) {
         if (player == null || d == null) {
             return;
@@ -89,36 +109,26 @@ public class Room {
 
         removeObjectsInHoles();
 
-        if (objectAt(pos) instanceof Flag) {
+        if (target instanceof Flag) {
             GameEngine.getInstance().nextLevel();
             return;
         }
-        if (objectAt(pos) instanceof Bomb || objectAt(pos) instanceof Acid) {
+        if (target instanceof Acid) {
             GameEngine.getInstance().restartLevel();
             return;
         }
 
         ghostMove(d);
     }
-
-    private boolean hasRockAt(Point2D pos) {
+    private boolean hasHoleAt(Point2D pos){ //Auxiliar function (playerMove & more) for movements to see what is where when baba
         for (ImageTile obj : objects) {
-            if (obj instanceof Rock && obj.getPosition().equals(pos)) {
+            if (obj instanceof Hole && obj.getPosition().equals(pos)) { //if in exact position it's a hole
                 return true;
             }
         }
         return false;
     }
-
-    private boolean hasHoleAt(Point2D pos){
-        for (ImageTile obj : objects) {
-            if (obj instanceof Hole && obj.getPosition().equals(pos)) {
-                return true;
-            }
-        }
-        return false;
-    }
-    private boolean hasBoxAt(Point2D pos) {
+    private boolean hasBoxAt(Point2D pos) { //Auxiliar function (playerMove & more) for movements to see what is where when baba
         for (ImageTile obj : objects) {
             if (obj instanceof Box && obj.getPosition().equals(pos)) {
                 return true;
@@ -126,9 +136,8 @@ public class Room {
         }
         return false;
     }
-
-    private boolean push(Point2D start, Direction d, BoxRules rule) {
-        List<Pushable> list = new ArrayList<>();
+    private boolean push(Point2D start, Direction d, BoxRules rule) { //Allows for two or more objects to be pushed at once
+        List<Pushable> list = new ArrayList<>(); //Array that sees objects that are movable and "stacks them"
         Point2D pos = start;
 
         while (inBounds(pos)) {
@@ -139,12 +148,13 @@ public class Room {
             if (!(obj instanceof Pushable)) {
                 break;
             }
+
             Pushable p = (Pushable) obj;
-            if (!p.canMove(rule)) {
+            if (!p.canMove(rule)) { //if due to rule implemented the object cannot be pushed
                 return false;
             }
-            list.add(p);
-            pos = pos.plus(d.asVector());
+            list.add(p); //Adds pushable object to the array list
+            pos = pos.plus(d.asVector()); //Position is updated upon move
         }
 
         if (list.isEmpty()) {
@@ -152,7 +162,9 @@ public class Room {
         }
 
         Pushable last = list.get(list.size() - 1);
+
         boolean acidOnRock = (last instanceof Acid) && hasRockAt(pos);
+
         if (!acidOnRock && !nextIsEmpty(pos, rule)) {
             return false;
         }
@@ -168,23 +180,50 @@ public class Room {
 
         return true;
     }
-
-    public void ghostMove(Direction playerDirection){
-        if(playerDirection == null){
-            return;
+    public boolean nextIsEmpty(Point2D position, BoxRules rule) {
+        if (!inBounds(position)) {
+            return false;
         }
+
+        for (ImageTile obj : objects) {
+            if (obj.getPosition().equals(position)) {
+                if (obj instanceof Dirt || obj instanceof Grass) {
+                    continue;
+                }
+                if (obj instanceof Wall || obj instanceof Pushable) {
+                    return false;
+                }
+                if (obj instanceof Box && (rule == BoxRules.STOP || rule == BoxRules.MOVE)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    //End: Movement of Player and determining what is around
+
+
+
+    //Start: Ghost and all of its movements acts similarly to Baba
+    public void ghostMove(Direction playerDirection){
+
 
         Direction ghostDirection = playerDirection.opposite();
         BoxRules rule = BoxRules.fromRoom(objects);
 
-        List<Ghost> ghosts =new ArrayList<>();
+        List<Ghost> ghosts =new ArrayList<>(); //Ghost adder
         for(ImageTile obj : objects){
             if(obj instanceof Ghost){
                 ghosts.add((Ghost) obj);
             }
         }
 
-        for(Ghost ghost : ghosts){
+        for(Ghost ghost : ghosts){ //Percorre os ghosts
+
+            if(playerDirection == null || !inBounds(ghost.getPosition())){
+                return;
+            }
+
             if(!objects.contains(ghost)){
                 continue;
             }
@@ -215,79 +254,126 @@ public class Room {
                 objects.remove(ghost);
                 continue;
             }
+
             if(player != null && (ghost.getPosition().equals(player.getPosition()) || objectAt(ghost.getPosition()) instanceof Flag)){
-                GameEngine.getInstance().restartLevel();
+                GameEngine.getInstance().restartLevel(); //Process's if Baba touches the ghost
             }
         }
 
     }
+    //End: Ghost and all of its movements acts similarly to Baba
 
-    private boolean nextIsEmptyGhost(Point2D pos, BoxRules rule) {
-        if (!inBounds(pos)) return false;
+
+    //Start: Acid processing rock and eliminating it
+    private boolean hasRockAt(Point2D pos) {
         for (ImageTile obj : objects) {
-            if (!obj.getPosition().equals(pos)) continue;
-            if (obj instanceof Dirt || obj instanceof Grass || obj instanceof Ghost) continue;
-            if (obj instanceof Wall || obj instanceof Pushable) return false;
-            if (obj instanceof Box && (rule == BoxRules.STOP || rule == BoxRules.MOVE)) return false;
-        }
-        return true;
-    }
-
-    public boolean nextIsEmpty(Point2D position, BoxRules rule) {
-        if (!inBounds(position)) {
-            return false;
-        }
-
-        for (ImageTile obj : objects) {
-            if (obj.getPosition().equals(position)) {
-                if (obj instanceof Dirt || obj instanceof Grass) {
-                    continue;
-                }
-                if (obj instanceof Wall || obj instanceof Pushable) {
-                    return false;
-                }
-                if (obj instanceof Box && (rule == BoxRules.STOP || rule == BoxRules.MOVE)) {
-                    return false;
-                }
+            if (obj instanceof Rock && obj.getPosition().equals(pos)) {
+                return true;
             }
         }
-        return true;
+        return false;
     }
+    private void rockMelter(Point2D pos){
+        boolean hasAcid = false;
+        boolean hasRock = false;
 
-    private void removeObjectsInHoles() {
-        List<ImageTile> toRemove = new ArrayList<>();
+        for(ImageTile obj : objects){
+            if(obj instanceof Acid){
+                hasAcid = true;
+            }
+            if(obj instanceof Rock){
+                hasRock = true;
+            }
+        }
+
+        if (hasAcid && hasRock){
+            List<ImageTile> rockRemover = new ArrayList<>();
+            for(ImageTile obj : objects){
+                if(obj.getPosition().equals(pos) && obj instanceof Rock){
+                    rockRemover.add(obj);
+                }
+            }
+            objects.removeAll(rockRemover);
+        }
+    }
+    //End:Acid processing rock and eliminating it
+
+
+
+    //Start: Hole Processing
+    private void removeObjectsInHoles() { //Auxiliar function that allows any object to be removed if they go in the ghole
+        List<ImageTile> toRemove = new ArrayList<>();//Creates an array list with objects to dissapear
 
         for (ImageTile obj : objects) {
             if (obj instanceof Dirt || obj instanceof Grass || obj instanceof Hole || obj instanceof Box || obj == player) {
                 continue;
             }
-            if (hasHoleAt(obj.getPosition())) {
+            if (hasHoleAt(obj.getPosition())) { //Adds object to hole remover array
                 toRemove.add(obj);
             }
         }
 
-        objects.removeAll(toRemove);
+        objects.removeAll(toRemove); //Removes all objects in array
     }
 
-    private boolean inBounds(Point2D pos) {
-        if (pos == null) {
-            return false;
-        }
-        return pos.getX() >= 0 || pos.getX() < cols || pos.getY() >= 0 || pos.getY() < rows;
-    }
 
-    private ImageTile objectAt(Point2D pos) {
-        for (ImageTile obj : objects) {
-            if (!obj.getPosition().equals(pos)) {
-                continue;
+    //Start: Bomb treater
+    public void tickTreater(){ // Function that goes over all of the bombs on the map and takes care of acting out the explode function
+        List<Bomb> bombsToTreat = new ArrayList<>();
+        for(ImageTile obj : objects){
+            if(obj instanceof Bomb){
+                bombsToTreat.add((Bomb) obj);
             }
-            if (obj instanceof Dirt || obj instanceof Grass) {
-                continue;
-            }
-            return obj;
         }
-        return null;
+
+        for(Bomb b : bombsToTreat){
+            if(objects.contains(b) && b.tickExplode()){
+                explodeBomb(b);
+            }
+        }
     }
+    public void explodeBomb(Bomb bomb){
+        Point2D bombPos = bomb.getPosition();
+        List<ImageTile> toExplode = new ArrayList<>();
+        List<CrackedWall> wallChanger = new ArrayList<>();
+
+        toExplode.add(bomb);
+
+        for(int i = -1; i <= 1; i++){
+            for(int j = -1; j <= 1 ; j++){
+                if(i == 0 && j == 0){ //Creates a 3x3 grid where it ignores the current position of the bomb
+                    continue;
+                }
+
+                Point2D adjacent = new Point2D(bombPos.getX() + i , bombPos.getY() + j);
+                if (!inBounds(adjacent)) {
+                    continue;
+                }
+
+                for (ImageTile obj : objects) {
+                    if (!obj.getPosition().equals(adjacent)) {
+                        continue;
+                    }
+                    if (obj instanceof Dirt) {
+                        continue;
+                    }
+                    if (obj == player) {
+                        GameEngine.getInstance().restartLevel();
+                    }
+                    if (obj instanceof Wall) {
+                        toExplode.add(obj);
+                        wallChanger.add(new CrackedWall("Cracked Wall", adjacent));
+                    } else {
+                        toExplode.add(obj);
+                    }
+                }
+            }
+        }
+        objects.removeAll(toExplode);
+        objects.addAll(wallChanger);
+    }
+    //Start: Bomb treater
+
 
     public static Room readRoom(File f) {
         Room r = new Room();
@@ -452,89 +538,6 @@ public class Room {
 
         return r;
     }
-
-    public void tickTreater(){ // Function that goes over all of the bombs on the map and takes care of acting out the explode function
-        List<Bomb> bombsToTreat = new ArrayList<>();
-        for(ImageTile obj : objects){
-            if(obj instanceof Bomb){
-                bombsToTreat.add((Bomb) obj);
-            }
-        }
-
-        for(Bomb b : bombsToTreat){
-            if(objects.contains(b) && b.tickExplode()){
-                explodeBomb(b);
-            }
-        }
-    }
-
-    public void explodeBomb(Bomb bomb){
-        Point2D bombPos = bomb.getPosition();
-        List<ImageTile> toExplode = new ArrayList<>();
-        List<CrackedWall> wallChanger = new ArrayList<>();
-
-        toExplode.add(bomb);
-
-        for(int i = -1; i <= 1; i++){
-            for(int j = -1; j <= 1 ; j++){
-                if(i == 0 && j == 0){ //Creates a 3x3 grid where it ignores the current position of the bomb
-                    continue;
-                }
-
-                Point2D adjacent = new Point2D(bombPos.getX() + i , bombPos.getY() + j);
-                if (!inBounds(adjacent)) {
-                    continue;
-                }
-
-                for (ImageTile obj : objects) {
-                    if (!obj.getPosition().equals(adjacent)) {
-                        continue;
-                    }
-                    if (obj instanceof Dirt) {
-                        continue;
-                    }
-                    if (obj == player) {
-                        GameEngine.getInstance().restartLevel();
-                    }
-                    if (obj instanceof Wall) {
-                        toExplode.add(obj);
-                        wallChanger.add(new CrackedWall("Cracked Wall", adjacent));
-                    } else {
-                        toExplode.add(obj);
-                    }
-                }
-            }
-        }
-        objects.removeAll(toExplode);
-        objects.addAll(wallChanger);
-    }
-
-
-    private void rockMelter(Point2D pos){
-        boolean hasAcid = false;
-        boolean hasRock = false;
-
-        for(ImageTile obj : objects){
-            if(obj instanceof Acid){
-                hasAcid = true;
-            }
-            if(obj instanceof Rock){
-                hasRock = true;
-            }
-        }
-
-        if (hasAcid && hasRock){
-            List<ImageTile> rockRemover = new ArrayList<>();
-            for(ImageTile obj : objects){
-                if(obj.getPosition().equals(pos) && obj instanceof Rock){
-                    rockRemover.add(obj);
-                }
-            }
-            objects.removeAll(rockRemover);
-        }
-    }
-
-
 
     public Baba getPlayer() {
         return player;

@@ -78,25 +78,25 @@ public class GameEngine implements Observer {
         return currentRoom.getPlayer();
     }
 
-    public void loadRoomFile() {
-        currentRoomFile = new File(ROOMS_DIRECTORY + "/room" + level + ".txt");
-        currentRoom = Room.readRoom(currentRoomFile);
-        updateGUI();
-    }
 
-
+    //Start: Level Processor
     public void nextLevel() {
         level++;
         File nextFile = new File(ROOMS_DIRECTORY + "/room" + level + ".txt");
         if (nextFile.exists()) {
-            currentRoom = Room.readRoom(nextFile);
+            currentRoom = Room.readRoom(nextFile); //Updates current room to next level
             updateGUI();
         }
     }
-
+    public void loadRoomFile() {
+        currentRoomFile = new File(ROOMS_DIRECTORY + "/room" + level + ".txt"); //Gets file
+        currentRoom = Room.readRoom(currentRoomFile); //Makes current room be "the current room"
+        updateGUI();
+    }
     public void restartLevel() {
         loadRoomFile();
     }
+    //End: Level Processor
 
 
 }
